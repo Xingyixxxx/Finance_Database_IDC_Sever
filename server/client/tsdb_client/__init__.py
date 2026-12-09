@@ -27,11 +27,12 @@ class ExportError(RuntimeError):
 
 class Client:
     def __init__(self, base_url: str | None = None, token: str | None = None,
-                 verify: bool | str = True, timeout: float = 60):
+                 verify: bool | str = True, timeout: float = 60, proxy: str | None = None):
         """
         base_url: 服务地址，默认读环境变量 TSDB_URL
         token:    API token（网页「我的账户」里创建），默认读环境变量 TSDB_TOKEN
         verify:   True 校验证书；False 不校验（内网自签名证书）；或传根证书路径（从 /ca.crt 下载）
+        proxy:    默认直连（忽略 HTTP(S)_PROXY 环境变量，内网服务一般不该走代理）；需要时传 "http://host:port"
         """
         self.base = (base_url or os.environ.get("TSDB_URL", "")).rstrip("/")
         self.token = token or os.environ.get("TSDB_TOKEN", "")
@@ -44,6 +45,9 @@ class Client:
         else:
             self._ctx = ssl.create_default_context()
         self.timeout = timeout
+        proxies = {"http": proxy, "https": proxy} if proxy else {}
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies),
+                                                   urllib.request.HTTPSHandler(context=self._ctx))
 
     # ------------------------------------------------------------ 底层
     def _req(self, method: str, path: str, body=None, headers=None):
@@ -56,8 +60,7 @@ class Client:
 
     def _json(self, method: str, path: str, body=None):
         try:
-            with urllib.request.urlopen(self._req(method, path, body), context=self._ctx,
-                                        timeout=self.timeout) as r:
+            with self._opener.open(self._req(method, path, body), timeout=self.timeout) as r:
                 return json.loads(r.read() or b"null")
         except urllib.error.HTTPError as e:
             try:
@@ -131,8 +134,7 @@ class Client:
                     break
                 headers = {"Range": f"bytes={have}-"} if have else {}
                 try:
-                    with urllib.request.urlopen(self._req("GET", url, headers=headers), context=self._ctx,
-                                                timeout=self.timeout) as r:
+                    with self._opener.open(self._req("GET", url, headers=headers), timeout=self.timeout) as r:
                         mode = "ab" if have and r.status == 206 else "wb"
                         with part.open(mode) as fh:
                             while chunk := r.read(1 << 20):

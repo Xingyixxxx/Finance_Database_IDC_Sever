@@ -14,15 +14,19 @@
 	}
 
 	# 下载：先问 web 有没有权限，通过后由 Caddy 直接发文件（支持 Range 断点续传）
+	# route 保证按书写顺序执行：先鉴权（此时路径仍是 /files/...），再去前缀发文件
 	handle /files/* {
-		forward_auth web:8000 {
-			uri /internal/authz
+		route {
+			forward_auth web:8000 {
+				uri /internal/authz
+			}
+			uri strip_prefix /files
+			root * /exports
+			header Content-Disposition attachment
+			header Cache-Control no-store
+			header X-Served-By caddy
+			file_server
 		}
-		uri strip_prefix /files
-		root * /exports
-		header Content-Disposition attachment
-		header Cache-Control no-store
-		file_server
 	}
 
 	handle {
