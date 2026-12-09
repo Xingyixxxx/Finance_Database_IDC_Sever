@@ -3,6 +3,11 @@
 	auto_https off
 	# 浏览器用 IP 访问时不发 SNI，用这个名字选证书（证书里包含全部内网 IP）
 	default_sni {$DEFAULT_SNI}
+	# 本机的 tailscale serve 经 docker 网关转进来，信任它带的 X-Forwarded-For，审计里才能看到真实来源
+	# （外部直连经 iptables DNAT，保留真实 IP，不在此网段，伪造的头不会被采信）
+	servers {
+		trusted_proxies static 172.16.0.0/12 127.0.0.1/8
+	}
 }
 
 :8443 {
