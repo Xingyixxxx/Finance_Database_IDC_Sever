@@ -1,0 +1,11 @@
+<article class="scroll">
+  <p class="muted small">来自 <code>{{ src }}</code></p>
+  <table>
+    <thead><tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>{% for v in r %}<td class="small">{{ '' if v is none else v }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>

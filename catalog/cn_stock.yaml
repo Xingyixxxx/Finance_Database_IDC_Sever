@@ -1,0 +1,113 @@
+# A 股。字段名与单位与 Tushare 接口文档一致（不做换算）。
+# level: basic = 基础数据，premium = 高频数据（不写时：分钟线 premium，其余 basic）
+
+cn_stock/stock_basic:
+  title: A股股票列表
+  doc: https://tushare.pro/document/2?doc_id=25
+  fields:
+    symbol: 股票代码（不含后缀）
+    name: 股票名称
+    area: 地域
+    industry: 所属行业
+    fullname: 股票全称
+    enname: 英文全称
+    cnspell: 拼音缩写
+    market: 市场类型（主板/创业板/科创板/CDR/北交所）
+    exchange: 交易所代码
+    curr_type: 交易货币
+    list_status: 上市状态（L 上市 / D 退市 / P 暂停上市）
+    is_hs: 是否沪深港通标的（N 否 / H 沪股通 / S 深股通）
+    act_name: 实控人名称
+    act_ent_type: 实控人企业性质
+
+cn_stock/namechange:
+  title: 股票曾用名
+  doc: https://tushare.pro/document/2?doc_id=100
+
+cn_stock/daily:
+  title: A股日线行情（未复权）
+  doc: https://tushare.pro/document/2?doc_id=27
+  fields:
+    ts_code: 股票代码
+    open: {desc: 开盘价, unit: 元}
+    high: {desc: 最高价, unit: 元}
+    low: {desc: 最低价, unit: 元}
+    close: {desc: 收盘价, unit: 元}
+    pre_close: {desc: 昨收价（除权价）, unit: 元}
+    change: {desc: 涨跌额, unit: 元}
+    pct_chg: {desc: 涨跌幅（基于除权后的昨收）, unit: "%"}
+    vol: {desc: 成交量, unit: 手}
+    amount: {desc: 成交额, unit: 千元}
+  notes: 停牌日无记录。复权价 = 价格 × adj_factor（后复权），前复权再除以最新一日的 adj_factor。
+
+cn_stock/adj_factor:
+  title: A股复权因子
+  doc: https://tushare.pro/document/2?doc_id=28
+  fields:
+    adj_factor: 复权因子（后复权）
+
+cn_stock/daily_basic:
+  title: A股每日指标（估值、换手、市值）
+  doc: https://tushare.pro/document/2?doc_id=32
+  fields:
+    close: {desc: 当日收盘价, unit: 元}
+    turnover_rate: {desc: 换手率, unit: "%"}
+    turnover_rate_f: {desc: 换手率（自由流通股）, unit: "%"}
+    volume_ratio: 量比
+    pe: 市盈率（总市值/净利润，亏损为空）
+    pe_ttm: 市盈率（TTM，亏损为空）
+    pb: 市净率（总市值/净资产）
+    ps: 市销率
+    ps_ttm: 市销率（TTM）
+    dv_ratio: {desc: 股息率, unit: "%"}
+    dv_ttm: {desc: 股息率（TTM）, unit: "%"}
+    total_share: {desc: 总股本, unit: 万股}
+    float_share: {desc: 流通股本, unit: 万股}
+    free_share: {desc: 自由流通股本, unit: 万股}
+    total_mv: {desc: 总市值, unit: 万元}
+    circ_mv: {desc: 流通市值, unit: 万元}
+
+cn_stock/stock_st:
+  title: ST 股票列表（每日）
+cn_stock/suspend_d:
+  title: 每日停复牌信息
+  doc: https://tushare.pro/document/2?doc_id=214
+cn_stock/stk_limit:
+  title: 每日涨跌停价格
+  doc: https://tushare.pro/document/2?doc_id=183
+cn_stock/margin:
+  title: 融资融券交易汇总
+  doc: https://tushare.pro/document/2?doc_id=58
+cn_stock/margin_detail:
+  title: 融资融券交易明细
+  doc: https://tushare.pro/document/2?doc_id=59
+cn_stock/stk_factor:
+  title: 股票技术因子
+cn_stock/moneyflow:
+  title: 个股资金流向
+  doc: https://tushare.pro/document/2?doc_id=170
+cn_stock/cyq_perf:
+  title: 每日筹码及胜率
+cn_stock/stk_nineturn:
+  title: 神奇九转指标
+cn_stock/stk_factor_pro:
+  title: 股票技术因子（专业版）
+
+cn_stock/min1: &stock_min
+  title: A股1分钟线
+  doc: https://tushare.pro/document/2?doc_id=370
+  fields:
+    ts_code: 股票代码
+    trade_date: 所属交易日
+    trade_time: 时间（北京时间，K 线结束时刻）
+    open: {desc: 开盘价, unit: 元}
+    high: {desc: 最高价, unit: 元}
+    low: {desc: 最低价, unit: 元}
+    close: {desc: 收盘价, unit: 元}
+    vol: {desc: 成交量, unit: 股}
+    amount: {desc: 成交额, unit: 元}
+  notes: 未复权。分钟线的 vol 单位是股、amount 单位是元（与日线不同）。试用账号数据从 2020-11-01 起。
+cn_stock/min5: {<<: *stock_min, title: A股5分钟线}
+cn_stock/min15: {<<: *stock_min, title: A股15分钟线}
+cn_stock/min30: {<<: *stock_min, title: A股30分钟线}
+cn_stock/min60: {<<: *stock_min, title: A股60分钟线}

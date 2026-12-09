@@ -1,0 +1,13 @@
+{% if error %}
+<div class="notice err">{{ error }}</div>
+{% elif est.rows is none %}
+<div class="notice info">数据量较大，估算超时。可以直接提交，服务器会在执行时检查额度。</div>
+{% else %}
+<div class="notice {{ 'err' if over else 'ok' }}">
+  预计 <b>{{ est.rows | num }}</b> 行，约 <b>{{ est.bytes | size }}</b>
+  {% if req.codes %}· {{ req.codes | length }} 个代码{% else %}· 全部代码{% endif %}
+  {% if req.start %}· {{ req.start }} ~ {{ req.end }}{% endif %}
+  · {{ req.fields | length }} 个字段
+  {% if over %}<br>超过单任务上限 {{ limit | num }} 行，请缩小代码或时间范围。{% elif est.rows == 0 %}<br>没有符合条件的数据，请检查代码和日期。{% endif %}
+</div>
+{% endif %}

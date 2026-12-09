@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}数据目录{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content: space-between">
+  <div>
+    <h1>数据目录</h1>
+    <p class="muted small">你可以访问 {{ groups.values() | map('length') | sum }} 个数据集 · 目录更新于 {{ built_at | dt }}</p>
+  </div>
+  <input id="q" type="search" placeholder="搜索名称、接口或代码…" style="max-width: 320px" oninput="filterRows(this.value)">
+</div>
+
+{% if not groups %}
+<article><p>暂无可访问的数据集，请联系管理员开通权限。</p></article>
+{% endif %}
+
+{% for market, items in groups.items() %}
+<article class="group">
+  <h3 style="margin-top:0">{{ market }}</h3>
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr><th>数据集</th><th>标识</th><th>级别</th><th>覆盖区间</th><th class="num">行数</th><th class="num">大小</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for d in items %}
+      <tr data-search="{{ d.name }} {{ d.title }} {{ d.api }}">
+        <td><a href="/d/{{ d.name }}">{{ d.title }}</a></td>
+        <td><code>{{ d.name }}</code></td>
+        <td><span class="badge {{ d.level }}">{{ levels[d.level] }}</span></td>
+        <td class="small">{% if d.start %}{{ d.start }} ~ {{ d.end }}{% else %}<span class="muted">快照</span>{% endif %}</td>
+        <td class="num">{{ d.rows | num }}</td>
+        <td class="num">{{ d.bytes | size }}</td>
+        <td><a href="/export?dataset={{ d.name }}" class="small">导出</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</article>
+{% endfor %}
+
+<script>
+function filterRows(q) {
+  q = q.trim().toLowerCase();
+  document.querySelectorAll('article.group').forEach(g => {
+    let shown = 0;
+    g.querySelectorAll('tbody tr').forEach(tr => {
+      const hit = !q || tr.dataset.search.toLowerCase().includes(q);
+      tr.hidden = !hit; shown += hit;
+    });
+    g.hidden = !shown;
+  });
+}
+</script>
+{% endblock %}

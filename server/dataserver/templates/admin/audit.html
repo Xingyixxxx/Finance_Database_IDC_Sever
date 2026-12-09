@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}审计日志{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+<p class="small muted">最近 500 条：登录、导出、下载、权限变更等。</p>
+<article class="scroll">
+  <table>
+    <thead><tr><th>时间</th><th>用户</th><th>动作</th><th>对象</th><th>详情</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr>
+        <td class="small">{{ a.ts | dt('%m-%d %H:%M:%S') }}</td>
+        <td>{{ a.username or '' }}</td>
+        <td><code>{{ a.action }}</code></td>
+        <td class="small">{{ a.target or '' }}</td>
+        <td class="small muted" style="max-width: 420px; word-break: break-all">{{ (a.detail or '')[:300] }}</td>
+        <td class="small">{{ a.ip or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endblock %}

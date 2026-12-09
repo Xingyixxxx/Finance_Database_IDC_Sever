@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}数据目录管理{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+{% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+<div class="actions" style="justify-content: space-between; margin-bottom: 1rem">
+  <p class="small muted" style="margin:0">数据目录 <code>{{ cat.warehouse }}</code> · 上次扫描 {{ cat.built_at | dt }} · 共 {{ datasets | length }} 个数据集。
+    同步新数据后点「重新扫描」；字段说明在仓库 <code>catalog/*.yaml</code> 里补充。</p>
+  <form method="post" action="/admin/catalog/refresh" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="small">重新扫描</button>
+  </form>
+</div>
+<article class="scroll">
+  <table>
+    <thead><tr><th>数据集</th><th>标题</th><th>级别</th><th>覆盖区间</th><th class="num">文件</th><th class="num">行数</th><th class="num">大小</th><th>缺少说明的字段</th></tr></thead>
+    <tbody>
+    {% for d in datasets %}
+      <tr>
+        <td><a href="/d/{{ d.name }}"><code>{{ d.name }}</code></a></td>
+        <td>{{ d.title }}</td>
+        <td><span class="badge {{ d.level }}">{{ levels[d.level] }}</span></td>
+        <td class="small">{% if d.start %}{{ d.start }} ~ {{ d.end }}{% else %}快照{% endif %}</td>
+        <td class="num">{{ d.files | length }}</td>
+        <td class="num">{{ d.rows | num }}</td>
+        <td class="num">{{ d.bytes | size }}</td>
+        <td class="small">{% if d.missing_desc %}<span style="color: var(--warn)">{{ d.missing_desc | join(', ') }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endblock %}

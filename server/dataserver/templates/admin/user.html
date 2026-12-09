@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import quota_inputs %}
+{% block title %}用户 {{ u.username }}{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+<p class="small"><a href="/admin/users">用户列表</a> / {{ u.username }}</p>
+{% if msg %}<div class="notice {{ 'ok' if '已' in msg else 'err' }}">{{ msg }}</div>{% endif %}
+{% if new_password %}<div class="notice ok">新密码（只显示这一次）：<div class="secret">{{ new_password }}</div></div>{% endif %}
+
+<form method="post" action="/admin/users/{{ u.id }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <article>
+    <h3 style="margin-top:0">基本信息</h3>
+    <div class="row">
+      <label>用户名 <input value="{{ u.username }}" disabled></label>
+      <label>显示名 <input name="display_name" value="{{ u.display_name }}"></label>
+      <label>等级
+        <select name="tier" id="tier">
+          {% for t in tiers.values() %}<option value="{{ t.name }}" {% if t.name == u.tier %}selected{% endif %}>{{ t.title }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="actions">
+      <label><input type="checkbox" name="is_admin" role="switch" {% if u.is_admin %}checked{% endif %}> 管理员（可访问全部数据、不受额度限制）</label>
+      <label><input type="checkbox" name="is_active" role="switch" {% if u.is_active %}checked{% endif %}> 启用</label>
+    </div>
+  </article>
+
+  <article>
+    <h3 style="margin-top:0">数据权限</h3>
+    <p class="small muted">勾选该用户可以访问的数据集。默认值来自等级「{{ tier.title }}」（可访问：{% for lv in tier.levels %}{{ levels[lv] }}{% if not loop.last %}、{% endif %}{% endfor %}）；
+      <span class="ovr">橙色</span> 表示与等级默认不同的个人调整。改了等级请先保存，再调整勾选。</p>
+    <p class="small">
+      快速选择：
+      <a href="#" onclick="pick(null, true);return false">全选</a> ·
+      <a href="#" onclick="pick(null, false);return false">全不选</a> ·
+      {% for lv, title in levels.items() %}
+        <a href="#" onclick="pick('{{ lv }}', true);return false">+{{ title }}</a> ·
+        <a href="#" onclick="pick('{{ lv }}', false);return false">−{{ title }}</a>{% if not loop.last %} · {% endif %}
+      {% endfor %}
+      · <a href="#" onclick="resetDefault();return false">恢复等级默认</a>
+    </p>
+    {% for market, items in groups.items() %}
+      <h3>{{ market }}</h3>
+      <div class="ds-grid">
+      {% for d in items %}
+        <label {% if d.override %}class="ovr"{% endif %} title="{{ d.name }}">
+          <input type="checkbox" name="ds" value="{{ d.name }}" data-level="{{ d.level }}" data-default="{{ 1 if d.default else 0 }}" {% if d.checked %}checked{% endif %}>
+          {{ d.title }} <span class="badge {{ d.level }}">{{ levels[d.level] }}</span><br><code class="muted">{{ d.name }}</code>
+        </label>
+      {% endfor %}
+      </div>
+    {% endfor %}
+  </article>
+
+  <article>
+    <h3 style="margin-top:0">个人额度</h3>
+    <p class="small muted">留空表示沿用等级额度。</p>
+    {{ quota_inputs(quota, blank_inherit=True, defaults=tier.quota) }}
+  </article>
+  <button>保存</button>
+</form>
+
+<h2>重置密码</h2>
+<article>
+  <form method="post" action="/admin/users/{{ u.id }}/password" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input name="password" type="text" placeholder="留空自动生成" style="max-width: 260px; margin: 0">
+    <button class="secondary small" onclick="return confirm('重置后该用户需要用新密码登录，已有的 API token 全部失效。确定？')">重置密码</button>
+  </form>
+</article>
+
+<script>
+function pick(level, on) {
+  document.querySelectorAll('input[name=ds]').forEach(c => { if (!level || c.dataset.level === level) c.checked = on; });
+}
+function resetDefault() {
+  document.querySelectorAll('input[name=ds]').forEach(c => c.checked = c.dataset.default === '1');
+}
+</script>
+{% endblock %}

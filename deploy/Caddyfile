@@ -1,0 +1,45 @@
+{
+	admin off
+	auto_https off
+	# 浏览器用 IP 访问时不发 SNI，用这个名字选证书（证书里包含全部内网 IP）
+	default_sni {$DEFAULT_SNI}
+}
+
+:8443 {
+	tls /certs/server.crt /certs/server.key
+
+	# 仅供 Caddy 内部鉴权使用，不对外
+	handle /internal/* {
+		respond 404
+	}
+
+	# 下载：先问 web 有没有权限，通过后由 Caddy 直接发文件（支持 Range 断点续传）
+	handle /files/* {
+		forward_auth web:8000 {
+			uri /internal/authz
+		}
+		uri strip_prefix /files
+		root * /exports
+		header Content-Disposition attachment
+		header Cache-Control no-store
+		file_server
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:8000
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

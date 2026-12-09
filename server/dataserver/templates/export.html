@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import quota_table %}
+{% block title %}导出数据{% endblock %}
+{% block content %}
+<h1>导出数据</h1>
+<p class="muted small">提交后服务器在本地生成 Parquet 文件，完成后在「我的任务」下载。文件保留 {{ ttl_min }} 分钟。</p>
+
+{% if not ds %}
+<article><p>暂无可访问的数据集。</p></article>
+{% else %}
+<div class="row">
+<article style="flex: 3 1 520px">
+<form id="exp" onsubmit="return false">
+  <label>数据集
+    <select name="dataset" onchange="location='/export?dataset=' + encodeURIComponent(this.value)">
+      {% for o in options %}
+      <option value="{{ o.name }}" {% if o.name == ds.name %}selected{% endif %}>{{ o.market_title }} · {{ o.title }}（{{ o.name }}）</option>
+      {% endfor %}
+    </select>
+  </label>
+  <p class="small muted" style="margin-top:-.3rem">
+    {% if ds.start %}覆盖 {{ ds.start }} ~ {{ ds.end }} · {% endif %}{{ ds.rows | num }} 行 · {{ ds.bytes | size }} · <a href="/d/{{ ds.name }}">字段说明</a>
+  </p>
+
+  {% if ds.code_col %}
+  <label>代码（<code>{{ ds.code_col }}</code>，一行一个，或用逗号/空格分隔）
+    <textarea name="codes" rows="4" placeholder="600000.SH&#10;000001.SZ" class="mono"></textarea>
+  </label>
+  <label><input type="checkbox" name="all_codes" role="switch"
+         onchange="this.form.codes.disabled = this.checked"> 全部代码</label>
+  {% endif %}
+
+  {% if ds.date_col %}
+  {% set dstart = ds.end[:7] ~ '-01' if ds.partition == 'month' else ds.end[:4] ~ '-01-01' %}
+  <div class="row" style="margin-top:.6rem">
+    <label>开始日期（<code>{{ ds.date_col }}</code>）
+      <input type="date" name="start" value="{{ [dstart, ds.start] | max }}" min="{{ ds.start }}" max="{{ ds.end }}">
+    </label>
+    <label>结束日期
+      <input type="date" name="end" value="{{ ds.end }}" min="{{ ds.start }}" max="{{ ds.end }}">
+    </label>
+    <label>拆分方式
+      <select name="split">
+        {% for k, v in splits.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  {% else %}
+  <p class="small muted">该数据集是快照（整表），无需选择日期。</p>
+  {% endif %}
+
+  <fieldset style="margin-top:.4rem">
+    <legend class="small">字段
+      <a href="#" onclick="toggleFields(true);return false" class="small">全选</a> ·
+      <a href="#" onclick="toggleFields(false);return false" class="small">全不选</a>
+    </legend>
+    <div class="fields-grid">
+    {% for c in ds.columns %}
+      <label title="{{ c.desc }}{% if c.unit %}（{{ c.unit }}）{% endif %}">
+        <input type="checkbox" name="fields" value="{{ c.name }}" checked> <code>{{ c.name }}</code>
+        <span class="muted">{{ c.desc[:10] if c.desc else '' }}</span>
+      </label>
+    {% endfor %}
+    </div>
+  </fieldset>
+
+  <div class="actions" style="margin-top:1rem">
+    <button class="secondary" hx-post="/export/estimate" hx-include="#exp" hx-target="#estimate" hx-indicator="#ind">估算</button>
+    <button hx-post="/export" hx-include="#exp" hx-target="#estimate" hx-indicator="#ind">提交导出</button>
+    <span id="ind" class="htmx-indicator muted small">处理中…</span>
+  </div>
+</form>
+<div id="estimate" style="margin-top:1rem"></div>
+</article>
+
+<article style="flex: 1 1 240px">
+  <h3 style="margin-top:0">我的额度</h3>
+  <p class="small muted">{{ user.tier_title }}{% if user.is_admin %} · 管理员{% endif %}</p>
+  {{ quota_table(quota, user.is_admin) }}
+  <p class="small muted">提示：查询少量代码很快；全市场分钟线建议按月拆分。</p>
+</article>
+</div>
+{% endif %}
+
+<script>
+function toggleFields(on) {
+  document.querySelectorAll('#exp input[name=fields]').forEach(c => c.checked = on);
+}
+</script>
+{% endblock %}

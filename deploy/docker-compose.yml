@@ -1,0 +1,53 @@
+# 用法（在仓库根目录）：
+#   cp deploy/.env.example deploy/.env    # 按需修改
+#   ./deploy/gen_cert.sh                  # 生成内网自签名证书（一次）
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+name: dataserver
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: dataserver:latest
+  restart: unless-stopped
+  env_file: .env
+  volumes:
+    - ${WAREHOUSE_DIR:?请在 .env 里设置 WAREHOUSE_DIR}:/warehouse:ro
+    - ${DATA_DIR:?请在 .env 里设置 DATA_DIR}:/data
+    - ${DATA_DIR}/certs/ca.crt:/certs/ca.crt:ro
+
+services:
+  web:
+    <<: *app
+    environment:
+      DS_FILES_VIA_PROXY: "1"
+      DS_COOKIE_SECURE: "1"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "dataserver.worker"]
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "${PORT:-8090}:8443"
+    environment:
+      DEFAULT_SNI: ${DEFAULT_SNI:-10.166.0.106}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${DATA_DIR}/certs:/certs:ro
+      - ${DATA_DIR}/exports:/exports:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}用户管理{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+{% if error %}<div class="notice err">{{ error }}</div>{% endif %}
+{% if created %}
+<div class="notice ok">已创建用户 <b>{{ created.username }}</b>，初始密码（只显示这一次，请转交用户并提醒修改）：
+  <div class="secret">{{ created.password }}</div></div>
+{% endif %}
+
+<article class="scroll">
+  <table>
+    <thead><tr><th>用户名</th><th>显示名</th><th>等级</th><th>状态</th><th class="num">任务数</th><th>最近登录</th><th>创建</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td><a href="/admin/users/{{ u.id }}">{{ u.username }}</a>{% if u.is_admin %} <span class="badge admin">管理员</span>{% endif %}</td>
+        <td>{{ u.display_name }}</td>
+        <td>{{ u.tier_title }}</td>
+        <td>{% if u.is_active %}<span class="badge done">正常</span>{% else %}<span class="badge cancelled">已停用</span>{% endif %}</td>
+        <td class="num">{{ u.n_jobs }}</td>
+        <td class="small">{{ u.last_login | dt }}</td>
+        <td class="small">{{ u.created_at | dt('%Y-%m-%d') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+
+<h2>新建用户</h2>
+<article>
+  <form method="post" action="/admin/users">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="row">
+      <label>用户名 <input name="username" required pattern="[A-Za-z0-9_.\-]{1,32}"></label>
+      <label>显示名 <input name="display_name" placeholder="如 张三"></label>
+      <label>等级
+        <select name="tier">
+          {% for t in tiers.values() %}<option value="{{ t.name }}">{{ t.title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>初始密码 <input name="password" type="text" placeholder="留空自动生成"></label>
+    </div>
+    <div class="actions">
+      <label><input type="checkbox" name="is_admin" role="switch"> 管理员</label>
+      <button class="small">创建</button>
+    </div>
+    <p class="small muted">新用户按等级获得默认数据权限，创建后可在用户详情里逐个数据集调整。</p>
+  </form>
+</article>
+{% endblock %}

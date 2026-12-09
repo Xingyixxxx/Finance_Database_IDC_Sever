@@ -1,0 +1,10 @@
+warehouse
+logs
+_tmp
+**/._*
+**/.DS_Store
+**/__pycache__
+**/.pytest_cache
+.git
+deploy/.env
+server/tests

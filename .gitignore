@@ -1,0 +1,25 @@
+# 数据与运行产物（绝不进仓库）
+/warehouse/
+/logs/
+/_tmp/
+*.parquet
+*.db
+*.db-wal
+*.db-shm
+.env
+deploy/certs/
+*.key
+*.crt
+
+# exFAT / macOS
+._*
+.DS_Store
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+*.egg-info/
+*.log

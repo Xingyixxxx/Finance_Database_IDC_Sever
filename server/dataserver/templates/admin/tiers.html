@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import quota_inputs %}
+{% block title %}等级与额度{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+{% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+<p class="small muted">每个用户属于一个等级。等级决定默认可访问的数据级别和额度；用户详情里还可以逐个数据集、逐项额度单独调整。
+  数据集的级别（基础 / 高频）写在仓库的 <code>catalog/*.yaml</code> 里，未写的分钟线默认为「高频数据」，其余为「基础数据」。</p>
+
+{% for t in tiers.values() %}
+<article>
+  <form method="post" action="/admin/tiers/{{ t.name }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="row">
+      <label>名称 <input name="title" value="{{ t.title }}"></label>
+      <div>
+        <p class="small" style="margin-bottom:.3rem">默认可访问</p>
+        {% for lv, title in levels.items() %}
+          <label><input type="checkbox" name="lv_{{ lv }}" {% if lv in t.levels %}checked{% endif %}> {{ title }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    {{ quota_inputs(t.quota) }}
+    <button class="small">保存「{{ t.title }}」</button>
+  </form>
+</article>
+{% endfor %}
+{% endblock %}

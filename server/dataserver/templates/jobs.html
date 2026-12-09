@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}我的任务{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content: space-between">
+  <div>
+    <h1>{{ '全部任务' if show_all else '我的任务' }}</h1>
+    <p class="muted small">完成后的文件保留 {{ ttl_min }} 分钟，过期自动删除；需要时重新提交即可。页面每 4 秒自动刷新。</p>
+  </div>
+  <div class="actions">
+    {% if user.is_admin %}
+      {% if show_all %}<a href="/jobs" class="small">只看我的</a>{% else %}<a href="/jobs?all=1" class="small">查看全部用户</a>{% endif %}
+    {% endif %}
+    <a href="/export" role="button" class="small">新建导出</a>
+  </div>
+</div>
+{% if new %}<div class="notice ok">已提交任务 <code>{{ new }}</code>，正在排队生成。</div>{% endif %}
+<article class="scroll" id="jobs" hx-get="/jobs/table{{ '?all=1' if show_all else '' }}" hx-trigger="every 4s" hx-swap="innerHTML">
+  {% include "_jobs_table.html" %}
+</article>
+{% endblock %}

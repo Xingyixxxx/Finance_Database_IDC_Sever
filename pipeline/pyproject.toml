@@ -1,0 +1,16 @@
+[project]
+name = "tushare-db"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.12"
+dependencies = [
+    "bs4>=0.0.2",
+    "duckdb>=2.0.1",
+    "lxml>=6.2.1",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
+    "requests>=2.34.2",
+    "simplejson>=4.3.0",
+    "six>=1.17.0",
+    "tushare>=1.4.29",
+]

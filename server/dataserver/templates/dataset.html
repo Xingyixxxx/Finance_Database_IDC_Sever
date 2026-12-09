@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ ds.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/">数据目录</a> / {{ ds.market_title }}</p>
+<div class="actions" style="justify-content: space-between">
+  <div>
+    <h1>{{ ds.title }} <span class="badge {{ ds.level }}">{{ levels[ds.level] }}</span></h1>
+    <p class="muted"><code>{{ ds.name }}</code></p>
+  </div>
+  <a href="/export?dataset={{ ds.name }}" role="button">导出此数据</a>
+</div>
+
+<article>
+  <div class="row">
+    <dl class="kv">
+      <dt>覆盖区间</dt><dd>{% if ds.start %}{{ ds.start }} ~ {{ ds.end }}{% else %}快照（整表）{% endif %}</dd>
+      <dt>行数</dt><dd>{{ ds.rows | num }}</dd>
+      <dt>大小</dt><dd>{{ ds.bytes | size }}（{{ ds.files | length }} 个文件）</dd>
+      <dt>数据更新</dt><dd>{{ ds.updated | dt }}</dd>
+    </dl>
+    <dl class="kv">
+      <dt>Tushare 接口</dt><dd><code>{{ ds.api }}</code>{% if ds.doc %} · <a href="{{ ds.doc }}" target="_blank" rel="noopener">文档</a>{% endif %}</dd>
+      <dt>分区</dt><dd>{{ {'none': '单文件', 'year': '按年', 'month': '按月'}[ds.partition] }}</dd>
+      <dt>日期列</dt><dd>{% if ds.date_col %}<code>{{ ds.date_col }}</code>{% else %}—{% endif %}</dd>
+      <dt>代码列</dt><dd>{% if ds.code_col %}<code>{{ ds.code_col }}</code>{% else %}—{% endif %}</dd>
+      <dt>排序</dt><dd><code>{{ ds.sort | join(', ') }}</code></dd>
+    </dl>
+  </div>
+  {% if ds.notes %}<div class="notice info" style="margin: .8rem 0 0">{{ ds.notes }}</div>{% endif %}
+</article>
+
+<h2>字段</h2>
+<article class="scroll">
+  <table>
+    <thead><tr><th>#</th><th>字段名</th><th>类型</th><th>说明</th><th>单位</th></tr></thead>
+    <tbody>
+    {% for c in ds.columns %}
+      <tr>
+        <td class="muted">{{ loop.index }}</td>
+        <td><code>{{ c.name }}</code></td>
+        <td class="muted small">{{ c.type }}</td>
+        <td>{{ c.desc or '' }}</td>
+        <td>{{ c.unit or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+
+<h2>样例数据</h2>
+<div id="sample">
+  <button class="secondary small" hx-get="/d/{{ ds.name }}/sample" hx-target="#sample" hx-swap="innerHTML">
+    加载前 20 行 <span class="htmx-indicator">…</span>
+  </button>
+</div>
+{% endblock %}

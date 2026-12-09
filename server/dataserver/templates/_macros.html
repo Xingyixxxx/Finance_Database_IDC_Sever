@@ -1,0 +1,30 @@
+{% macro quota_value(key, v) -%}
+{%- if not v -%}不限
+{%- elif key == 'max_bytes_per_day' -%}{{ (v / 1073741824) | round(1) }} GB
+{%- elif key == 'max_span_days' -%}{{ v | num }} 天
+{%- elif key == 'max_rows_per_job' -%}{{ v | num }} 行
+{%- else -%}{{ v | num }} 个{%- endif -%}
+{%- endmacro %}
+
+{% macro quota_table(q, is_admin=False) %}
+<table>
+  <tbody>
+  {% for key, label, unit in quota_fields %}
+    <tr><td class="muted">{{ label }}</td><td class="num">{% if is_admin %}不限（管理员）{% else %}{{ quota_value(key, q.get(key)) }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% macro quota_inputs(q, blank_inherit=False, defaults=None) %}
+<div class="fields-grid" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 1rem">
+{% for key, label, unit in quota_fields %}
+  {% set v = q.get(key) %}
+  <label>{{ label }}（{{ 'GB' if key == 'max_bytes_per_day' else unit }}，0 = 不限）
+    <input type="number" min="0" step="{{ '0.1' if key == 'max_bytes_per_day' else '1' }}" name="q_{{ key }}"
+      value="{% if v is not none %}{{ ((v / 1073741824) | round(1)) if key == 'max_bytes_per_day' else v }}{% endif %}"
+      {% if blank_inherit and defaults %}placeholder="沿用等级：{{ quota_value(key, defaults.get(key)) }}"{% endif %}>
+  </label>
+{% endfor %}
+</div>
+{% endmacro %}

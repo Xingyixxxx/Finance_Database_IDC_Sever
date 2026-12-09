@@ -1,0 +1,30 @@
+# 通用字段说明：数据集自己没写说明的字段，按字段名在这里查找。
+# 单位因接口而异（例如 A 股日线 vol=手，分钟线 vol=股），有差异的请在数据集里单独写。
+_fields:
+  ts_code: 代码
+  trade_date: 交易日期
+  trade_time: {desc: 交易时间（北京时间，K 线结束时刻）}
+  cal_date: 日历日期
+  open: 开盘价
+  high: 最高价
+  low: 最低价
+  close: 收盘价
+  pre_close: 昨收价
+  change: 涨跌额
+  pct_chg: {desc: 涨跌幅, unit: "%"}
+  vol: 成交量
+  amount: 成交额
+  name: 名称
+  symbol: 交易代码
+  exchange: 交易所
+  market: 市场类型
+  list_date: 上市日期
+  delist_date: 退市日期
+  adj_factor: 复权因子
+  settle: 结算价
+  pre_settle: 昨结算价
+  oi: 持仓量
+  oi_chg: 持仓量变化
+  ann_date: 公告日期
+  start_date: 开始日期
+  end_date: 结束日期

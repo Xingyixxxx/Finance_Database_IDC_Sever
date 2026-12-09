@@ -1,0 +1,50 @@
+{% if not jobs %}
+<p class="muted">还没有任务。<a href="/export">去导出数据</a></p>
+{% else %}
+<table>
+  <thead>
+    <tr>
+      <th>提交时间</th>{% if show_all %}<th>用户</th>{% endif %}<th>数据集</th><th>条件</th>
+      <th>状态</th><th class="num">行数</th><th class="num">大小</th><th>下载</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for j in jobs %}
+    {% set r = j.request %}
+    <tr>
+      <td class="small">{{ j.created_at | dt('%m-%d %H:%M:%S') }}</td>
+      {% if show_all %}<td>{{ j.username }}</td>{% endif %}
+      <td><code>{{ j.dataset }}</code></td>
+      <td class="small">
+        {% if r.codes %}{{ r.codes[:3] | join(', ') }}{% if r.codes | length > 3 %} 等 {{ r.codes | length }} 个{% endif %}{% else %}全部代码{% endif %}
+        {% if r.start %}<br>{{ r.start }} ~ {{ r.end }}{% endif %}
+        <br><span class="muted">{{ r.fields | length }} 个字段{% if r.split != 'none' %} · {{ splits[r.split] }}{% endif %}</span>
+      </td>
+      <td>
+        <span class="badge {{ j.status }}">{{ status_title[j.status] }}</span>
+        {% if j.status == 'queued' and j.queue_pos %}<br><span class="small muted">第 {{ j.queue_pos }} 位</span>{% endif %}
+        {% if j.status == 'running' and j.started_at %}<br><span class="small muted">已 {{ ((now - j.started_at) | int) }} 秒</span>{% endif %}
+        {% if j.error %}<br><span class="small" style="color: var(--bad)">{{ j.error }}</span>{% endif %}
+      </td>
+      <td class="num">{{ j.rows | num }}</td>
+      <td class="num">{{ j.bytes | size }}</td>
+      <td class="small">
+        {% if j.status == 'done' %}
+          {% for f in j.files %}
+            <a href="{{ j.urls[loop.index0] }}" download>{{ f.name }}</a><br>
+          {% endfor %}
+          {% set left = ((j.expires_at - now) / 60) | round(0, 'ceil') | int %}
+          <span class="muted">{{ left }} 分钟后过期</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if j.status in ('queued', 'running') %}
+        <button class="secondary small" hx-post="/jobs/{{ j.id }}/cancel{{ '?all=1' if show_all else '' }}" hx-target="#jobs"
+                hx-confirm="取消这个任务？">取消</button>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}

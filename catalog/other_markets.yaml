@@ -1,0 +1,110 @@
+# 指数、基金、期货、期权、债券、港美股、外汇、现货、日历。
+
+meta/trade_cal:
+  title: 交易日历（各交易所）
+  doc: https://tushare.pro/document/2?doc_id=26
+  date_col: cal_date
+  fields:
+    exchange: 交易所（SSE 上交所 / SZSE 深交所 / CFFEX 中金所 / SHFE 上期所 / CZCE 郑商所 / DCE 大商所 / INE 能源中心 / GFEX 广期所 / BSE 北交所）
+    cal_date: 日历日期
+    is_open: 是否交易（1 是 / 0 否）
+    pretrade_date: 上一交易日
+meta/hk_tradecal:
+  title: 港股交易日历
+  date_col: cal_date
+meta/us_tradecal:
+  title: 美股交易日历
+  date_col: cal_date
+
+cn_index/index_basic:
+  title: 指数基本信息
+  doc: https://tushare.pro/document/2?doc_id=94
+  fields:
+    ts_code: 指数代码
+    name: 简称
+    market: 市场
+    publisher: 发布方
+    category: 指数类别
+    base_date: 基期
+    base_point: 基点
+    list_date: 发布日期
+cn_index/index_classify:
+  title: 申万行业分类
+  code_col: index_code
+cn_index/index_daily:
+  title: 指数日线行情
+  doc: https://tushare.pro/document/2?doc_id=95
+  fields:
+    ts_code: 指数代码
+    close: {desc: 收盘点位}
+    open: {desc: 开盘点位}
+    high: {desc: 最高点位}
+    low: {desc: 最低点位}
+    pre_close: {desc: 昨日收盘点}
+    change: {desc: 涨跌点}
+    pct_chg: {desc: 涨跌幅, unit: "%"}
+    vol: {desc: 成交量, unit: 手}
+    amount: {desc: 成交额, unit: 千元}
+cn_index/index_dailybasic:
+  title: 大盘指数每日指标
+cn_index/sw_daily:
+  title: 申万行业指数日线
+cn_index/ci_daily:
+  title: 中信行业指数日线
+cn_index/index_global:
+  title: 国际主要指数日线
+cn_index/min1: &index_min
+  title: 指数1分钟线
+  fields:
+    ts_code: 指数代码
+    trade_date: 所属交易日
+    trade_time: 时间（北京时间，K 线结束时刻）
+    vol: {desc: 成交量, unit: 股}
+    amount: {desc: 成交额, unit: 元}
+cn_index/min5: {<<: *index_min, title: 指数5分钟线}
+cn_index/min15: {<<: *index_min, title: 指数15分钟线}
+cn_index/min30: {<<: *index_min, title: 指数30分钟线}
+cn_index/min60: {<<: *index_min, title: 指数60分钟线}
+
+cn_etf/fund_basic: {title: 公募基金列表}
+cn_etf/etf_basic: {title: ETF 基本信息}
+cn_etf/fund_daily: {title: 场内基金日线行情}
+cn_etf/fund_adj: {title: 基金复权因子}
+cn_etf/min1: {title: ETF 1分钟线}
+cn_etf/min5: {title: ETF 5分钟线}
+cn_etf/min15: {title: ETF 15分钟线}
+cn_etf/min30: {title: ETF 30分钟线}
+cn_etf/min60: {title: ETF 60分钟线}
+
+futures/fut_basic: {title: 期货合约信息}
+futures/fut_daily: {title: 期货日线行情}
+futures/fut_mapping: {title: 期货主力与连续合约映射}
+futures/fut_holding: {title: 期货每日持仓排名}
+futures/fut_wsr: {title: 期货仓单日报}
+futures/fut_settle: {title: 期货结算参数}
+futures/ft_limit: {title: 期货涨跌停价格}
+futures/fut_index_daily: {title: 南华期货指数日线}
+futures/min1: {title: 期货1分钟线, notes: 夜盘归入下一交易日（trade_date）。}
+futures/min5: {title: 期货5分钟线, notes: 夜盘归入下一交易日（trade_date）。}
+futures/min15: {title: 期货15分钟线, notes: 夜盘归入下一交易日（trade_date）。}
+futures/min30: {title: 期货30分钟线, notes: 夜盘归入下一交易日（trade_date）。}
+futures/min60: {title: 期货60分钟线, notes: 夜盘归入下一交易日（trade_date）。}
+
+options/opt_basic: {title: 期权合约信息}
+options/opt_daily: {title: 期权日线行情}
+
+bond/cb_basic: {title: 可转债基本信息}
+bond/cb_daily: {title: 可转债日线行情}
+
+hk/hk_basic: {title: 港股列表}
+hk/hk_daily: {title: 港股日线行情, notes: 试用账号数据从 2020-11-01 起。}
+hk/hk_adjfactor: {title: 港股复权因子}
+hk/min1: {title: 港股1分钟线}
+
+us/us_basic: {title: 美股列表}
+us/us_daily: {title: 美股日线行情, notes: 试用账号数据从 2020-11-01 起。}
+us/us_adjfactor: {title: 美股复权因子}
+
+fx/fx_obasic: {title: 外汇基础信息}
+fx/fx_daily: {title: 外汇日线行情}
+spot/sge_daily: {title: 上海黄金交易所现货日线}

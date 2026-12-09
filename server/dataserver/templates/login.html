@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}登录{% endblock %}
+{% block content %}
+<article class="login-box">
+  <h1>登录</h1>
+  <p class="muted small">{{ site_name }} · 账号由管理员分配</p>
+  {% if error %}<div class="notice err">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>用户名 <input name="username" autocomplete="username" required autofocus></label>
+    <label>密码 <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">登录</button>
+  </form>
+  <p class="muted small">首次访问浏览器提示证书不受信任？可以下载并安装 <a href="/ca.crt">内网根证书</a>。</p>
+</article>
+{% endblock %}
