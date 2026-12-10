@@ -4,7 +4,8 @@
   - 每个「密钥 × 接口」是一条通道，各自限速（Tushare 按密钥、按接口限频）。
   - 一次调用只会发给对该接口有权限的密钥（keys.json 里的 caps），在这些通道里选最早空闲的一条，
     所以低积分密钥自动只承担它能调的简单接口，高频接口在多个有权限的密钥之间均摊。
-  - 遇到「频率超限(N次/分钟)」时把该通道降到 N 的 90% 并短暂冷却，请求改走其他通道；
+  - 遇到「频率超限」时把该通道降速 20% 并冷却几秒（同一时刻在途请求的连带报错只算一次），请求改走其他通道；
+    之后每 30 秒没再超限就提速 10%，直到配置上限 / 报错里的 N 次每分钟——自动找到实际可持续的速度。
     遇到无权限 / 当日额度用完，把该通道关掉，本次运行不再使用。
 """
 import logging
@@ -34,15 +35,41 @@ QUOTA_MARKERS = ("每天最多", "每日最多")
 RATE_MARKERS = ("每分钟", "最多访问", "频率", "too many")
 
 
+CUT_FACTOR = 1.25      # 超限时间隔 ×1.25（速度约 -20%）
+CUT_QUIET_S = 10       # 一次降速后 10 秒内的其他超限视为同一批在途请求，不再重复降速
+RAISE_EVERY_S = 30     # 连续 30 秒没超限就提速
+RAISE_FACTOR = 1.1
+
+
 class _Lane:
-    __slots__ = ("key", "api", "interval", "next", "dead", "calls")
+    __slots__ = ("key", "api", "interval", "min_interval", "next", "dead", "calls", "last_cut", "last_raise")
 
     def __init__(self, key: dict, api: str, rate: float):
         self.key, self.api = key, api
-        self.interval = 60.0 / rate
+        self.interval = self.min_interval = 60.0 / rate
         self.next = 0.0
         self.dead = ""
         self.calls = 0
+        self.last_cut = self.last_raise = 0.0
+
+    def on_rate_error(self, per_min: float | None) -> bool:
+        """返回 True 表示这次确实降速了（用于日志）。调用方持锁。"""
+        now = time.monotonic()
+        if per_min:
+            self.min_interval = max(self.min_interval, 60.0 / (per_min * 0.95))
+        if now - self.last_cut < CUT_QUIET_S:
+            return False
+        self.interval = max(self.interval * CUT_FACTOR, self.min_interval)
+        self.last_cut = now
+        self.next = max(self.next, now + 3)
+        return True
+
+    def on_success(self) -> None:
+        now = time.monotonic()
+        if (self.interval > self.min_interval and now - self.last_cut > RAISE_EVERY_S
+                and now - self.last_raise > RAISE_EVERY_S):
+            self.interval = max(self.interval / RAISE_FACTOR, self.min_interval)
+            self.last_raise = now
 
 
 class Client:
@@ -113,6 +140,9 @@ class Client:
                 raise PermanentError(last or f"没有可用于 {api} 的密钥")
             try:
                 df = lane.key["_pro"].query(api, **params)
+                if lane.interval > lane.min_interval:
+                    with self._lock:
+                        lane.on_success()
                 return df if df is not None else pd.DataFrame()
             except Exception as e:  # tushare 把服务端错误也作为 Exception 抛出
                 msg = last = str(e)
@@ -128,13 +158,10 @@ class Client:
                     log.warning("密钥 %s 的 %s 当日额度用完：%s", name, api, msg[:80])
                     continue
                 if any(m in msg for m in RATE_MARKERS):
-                    r = per_minute(msg)
                     with self._lock:
-                        if r:
-                            lane.interval = max(lane.interval, 60.0 / (r * 0.9))
-                        lane.interval *= 1.05            # 仍超限就继续放慢
-                        lane.next = max(lane.next, time.monotonic() + 15)
-                    log.warning("密钥 %s 调 %s 超频，降到 %.0f 次/分钟", name, api, 60 / lane.interval)
+                        cut = lane.on_rate_error(per_minute(msg))
+                    if cut:
+                        log.warning("密钥 %s 调 %s 超频，降到 %.0f 次/分钟", name, api, 60 / lane.interval)
                     continue
                 if DENIED_RE.search(msg):
                     with self._lock:

@@ -66,7 +66,24 @@ def test_rate_limit_slows_lane_and_reroutes(monkeypatch):
     out = c.call("daily")
     assert out["key"][0] == "b"                                        # 超频后立刻改走另一个密钥
     lane = c._lanes[("a", "daily")]
-    assert 60 / lane.interval <= 300 * 0.9
+    assert 60 / lane.interval <= 300 * 0.95
+
+
+def test_burst_of_rate_errors_cuts_once_then_recovers(monkeypatch):
+    rl = "抱歉，您访问接口(stk_mins)频率超限(500次/分钟)"
+    c, _ = make(monkeypatch, {"a": {}}, rate=480)
+    lane = c._lane(c.keys[0], "stk_mins")
+    for _ in range(30):                       # 同一时刻 30 个在途请求一起报超限
+        lane.on_rate_error(cl.per_minute(rl))
+    assert 60 / lane.interval == pytest.approx(480 / 1.25, rel=0.01)   # 只降一次
+    lane.last_cut -= 31
+    lane.on_success()
+    assert 60 / lane.interval == pytest.approx(480 / 1.25 * 1.1, rel=0.01)
+    for _ in range(10):
+        lane.last_cut -= 31
+        lane.last_raise -= 31
+        lane.on_success()
+    assert 60 / lane.interval == pytest.approx(500 * 0.95, rel=0.01)    # 回到上限（报错里 N 的 95%）为止
 
 
 def test_trial_floor_falls_through_then_permanent(monkeypatch):
