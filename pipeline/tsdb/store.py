@@ -154,6 +154,66 @@ def _q(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
+CHUNK_ROWS = int(os.environ.get("TSDB_MERGE_CHUNK_ROWS", 4_000_000))
+
+
+def _chunks(con, files: list[str], unit: list[str], sort: list[str]) -> list[str]:
+    """返回 WHERE 条件列表：总行数不大时只有一段；否则按排序首列切成相邻区间。
+    只有排序首列属于 unit 时才能切（同一 unit 不会跨段）。"""
+    rows = sum(pq.ParquetFile(f).metadata.num_rows for f in files)
+    c = sort[0]
+    if rows <= CHUNK_ROWS or c not in unit:
+        return ["TRUE"]
+    flist = "[" + ", ".join(_q(f) for f in files) + "]"
+    counts = con.execute(f"SELECT {c}, count(*) FROM read_parquet({flist}, union_by_name=true) "
+                         f"WHERE {c} IS NOT NULL GROUP BY 1 ORDER BY 1").fetchall()
+    out, lo, n = [], None, 0
+    for v, k in counts:
+        if lo is None:
+            lo = v
+        n += k
+        if n >= CHUNK_ROWS:
+            out.append((lo, v))
+            lo, n = None, 0
+    if lo is not None:
+        out.append((lo, counts[-1][0]))
+    lit = lambda v: _q(str(v)) if isinstance(v, str) else f"'{v}'" if hasattr(v, "isoformat") else str(v)
+    return [f"{c} BETWEEN {lit(a)} AND {lit(b)}" for a, b in out] + [f"{c} IS NULL"]
+
+
+def _merge(con, old: list[str], staged: list[str], unit: list[str], sort: list[str], mode: str,
+           where: str, out: Path):
+    u = ", ".join(unit)
+    slist = "[" + ", ".join(_q(f) for f in staged) + "]"
+    if mode == "replace_unit":
+        # 同一 unit 只保留最新一批；上游偶有整行重复，顺带去掉
+        fresh = f"""
+          SELECT DISTINCT * EXCLUDE (filename, __p) FROM (
+            SELECT s.*, prio.__p FROM read_parquet({slist}, union_by_name=true, filename=true) s
+            JOIN prio USING (filename) WHERE {where}
+          ) QUALIFY __p = max(__p) OVER (PARTITION BY {u})"""
+    else:
+        # 每个主键只留最新一行，结果已无重复行，不必再 DISTINCT
+        fresh = f"""
+          SELECT * EXCLUDE (filename, __p) FROM (
+            SELECT s.*, prio.__p FROM read_parquet({slist}, union_by_name=true, filename=true) s
+            JOIN prio USING (filename) WHERE {where}
+          ) QUALIFY row_number() OVER (PARTITION BY {u} ORDER BY __p DESC) = 1"""
+    if old:
+        # 已有文件本身已去重：用反连接去掉被新数据覆盖的 unit，流式处理，不对整月数据开窗
+        on = " AND ".join(f"t.{c} IS NOT DISTINCT FROM k.{c}" for c in unit)
+        body = f"""
+          SELECT t.* FROM (SELECT * FROM read_parquet({_q(old[0])}) WHERE {where}) t
+          ANTI JOIN (SELECT DISTINCT {u} FROM read_parquet({slist}, union_by_name=true) WHERE {where}) k ON {on}
+          UNION ALL BY NAME
+          {fresh}"""
+    else:
+        body = fresh
+    con.execute(f"""
+        COPY (SELECT * FROM ({body}) ORDER BY {", ".join(sort)})
+        TO {_q(str(out))} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 500000)""")
+
+
 def compact(name: str, unit: list[str], sort: list[str], mode: str = "replace_unit", parts=None):
     """把暂存批次合并进目标分区文件。
     mode='replace_unit': 同一 unit（如 trade_date）以最新一批为准，整组替换；
@@ -172,34 +232,24 @@ def compact(name: str, unit: list[str], sort: list[str], mode: str = "replace_un
         con = _duck()
         con.execute("CREATE TEMP TABLE prio(filename VARCHAR, __p INTEGER)")
         con.executemany("INSERT INTO prio VALUES (?, ?)", [(f, i) for i, f in enumerate(staged)])
-        u = ", ".join(unit)
-        if mode == "replace_unit":
-            qualify = f"QUALIFY __p = max(__p) OVER (PARTITION BY {u})"
+        old = [str(target)] if target.exists() else []
+        chunks = _chunks(con, old + staged, unit, sort)
+        if len(chunks) == 1:
+            _merge(con, old, staged, unit, sort, mode, chunks[0], tmp)
         else:
-            qualify = f"QUALIFY row_number() OVER (PARTITION BY {u} ORDER BY __p DESC) = 1"
-        slist = "[" + ", ".join(_q(f) for f in staged) + "]"
-        # 新数据：只在暂存批次内部去重（量小）
-        fresh = f"""
-          SELECT DISTINCT * EXCLUDE (filename, __p) FROM (
-            SELECT s.*, prio.__p FROM read_parquet({slist}, union_by_name=true, filename=true) s
-            JOIN prio USING (filename)
-          ) {qualify}"""
-        if target.exists():
-            # 已有文件本身已去重：用反连接去掉被新数据覆盖的 unit，流式处理，不对整月数据开窗
-            on = " AND ".join(f"t.{c} IS NOT DISTINCT FROM k.{c}" for c in unit)
-            body = f"""
-          SELECT t.* FROM read_parquet({_q(str(target))}) t
-          ANTI JOIN (SELECT DISTINCT {u} FROM read_parquet({slist}, union_by_name=true)) k ON {on}
-          UNION ALL BY NAME
-          {fresh}"""
-        else:
-            body = fresh
-        sql = f"""
-        COPY (
-          SELECT * FROM ({body}) ORDER BY {", ".join(sort)}
-        ) TO {_q(str(tmp))} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 500000)
-        """
-        con.execute(sql)
+            # 量大时按排序首列（如 ts_code）切成连续区间分别合并，再按顺序拼接，内存占用与总量无关
+            outs = []
+            try:
+                for i, where in enumerate(chunks):
+                    out = tmp.with_name(f"{tmp.name}.{i:03d}")
+                    outs.append(out)
+                    _merge(con, old, staged, unit, sort, mode, where, out)
+                con.execute("SET preserve_insertion_order=true")
+                con.execute(f"COPY (SELECT * FROM read_parquet([{', '.join(_q(str(o)) for o in outs)}])) "
+                            f"TO {_q(str(tmp))} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 500000)")
+            finally:
+                for o in outs:
+                    o.unlink(missing_ok=True)
         con.close()
         os.replace(tmp, target)
         for f in staged:

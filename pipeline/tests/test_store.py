@@ -70,3 +70,29 @@ def test_factor_pivot_handles_huge_ints():
     t = store.to_table(df.pivot_table(index=["ts_code", "trade_date"], columns="factor_name",
                                       values="factor_value", aggfunc="last").reset_index().rename_axis(None, axis=1))
     assert t.schema.field("f1").type == pa.float64()
+
+
+def test_chunked_merge_matches_single_pass(wh, monkeypatch):
+    import random
+    rnd = random.Random(1)
+    codes = [f"{i:06d}.SZ" for i in range(40)]
+    first = [{"ts_code": c, "t": t, "v": rnd.random()} for c in codes for t in range(30)]
+    second = [{"ts_code": c, "t": t, "v": rnd.random()} for c in codes[5:] for t in range(20, 40)]
+    third = [{"ts_code": c, "t": t, "v": rnd.random()} for c in codes[10:20] for t in range(25, 45)]
+    first.append({"ts_code": None, "t": 1, "v": 0.5})
+
+    def run(chunk_rows, sub):
+        monkeypatch.setattr(config, "WH", wh / sub)
+        monkeypatch.setattr(config, "STAGING", wh / sub / "_staging")
+        monkeypatch.setattr(store, "CHUNK_ROWS", chunk_rows)
+        stage("x/m", first, 0)
+        store.compact("x/m", ["ts_code", "t"], ["ts_code", "t"], "key")
+        stage("x/m", second, 1)
+        stage("x/m", third, 2)
+        store.compact("x/m", ["ts_code", "t"], ["ts_code", "t"], "key")
+        return read("x/m")
+
+    single, chunked = run(10**9, "a"), run(150, "b")
+    assert chunked == single
+    assert len(single) == 40 * 40 - 5 * 10 + 10 * 5 + 1
+    assert not list((wh / "b" / "x" / "m" / "2026").glob("*.tmp*"))
