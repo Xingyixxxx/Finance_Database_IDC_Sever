@@ -42,6 +42,22 @@ def main(argv=None):
     s.add_argument("--generate", action="store_true")
     sub.add_parser("refresh-catalog")
     sub.add_parser("list-users")
+    k = sub.add_parser("key-add", help="添加 Tushare 密钥（从文件读，避免出现在命令历史里）")
+    k.add_argument("name")
+    k.add_argument("--token-file", required=True)
+    k.add_argument("--rate", type=int, default=480)
+    k.add_argument("--note", default="")
+    kp = sub.add_parser("key-probe", help="检验密钥能用哪些接口（缺省全部）")
+    kp.add_argument("names", nargs="*")
+    sub.add_parser("key-list")
+    u = sub.add_parser("update", help="排队一次增量更新（由 updater 服务执行）")
+    u.add_argument("groups", nargs="*")
+    u.add_argument("--days", type=int, default=10)
+    fe = sub.add_parser("fetch", help="排队补拉指定数据集")
+    fe.add_argument("names", nargs="+")
+    fe.add_argument("--start")
+    ue = sub.add_parser("update-enable", help="打开/关闭定时更新")
+    ue.add_argument("state", choices=["on", "off"])
     args = p.parse_args(argv)
 
     db.init()
@@ -69,6 +85,41 @@ def main(argv=None):
         t0 = time.time()
         cat = CATALOG.refresh()
         print(f"已扫描 {len(cat['datasets'])} 个数据集，用时 {time.time() - t0:.1f} 秒")
+    elif args.cmd == "key-add":
+        token = open(args.token_file).read().strip()
+        con.execute("INSERT INTO tushare_keys(name, token, rate, note, created_at) VALUES (?,?,?,?,?)",
+                    (args.name, token, args.rate, args.note, time.time()))
+        db.audit(con, None, "key.add", args.name, {"via": "cli", "rate": args.rate})
+        print(f"已添加密钥 {args.name}（…{token[-4:]}），用 key-probe 检验")
+    elif args.cmd == "key-probe":
+        import json as _json
+        from . import updater
+        from .web.updates import _tsdb_keys
+        tk = _tsdb_keys()
+        for r in updater.keys(con, enabled_only=False):
+            if args.names and r["name"] not in args.names:
+                continue
+            res = tk.probe(r["token"])
+            con.execute("UPDATE tushare_keys SET probe=?, checked_at=? WHERE id=?",
+                        (_json.dumps(res, ensure_ascii=False), time.time(), r["id"]))
+            print(r["name"], tk.summarize(res))
+    elif args.cmd == "key-list":
+        from . import updater
+        for r in updater.keys(con, enabled_only=False):
+            print(f"{r['id']:3} {r['name']:16} …{r['token'][-4:]} rate={r['rate']} "
+                  f"{'启用' if r['enabled'] else '停用'} 检验={'是' if r['probe'] else '否'}")
+    elif args.cmd in ("update", "fetch"):
+        from . import updater
+        a = {"groups": args.groups, "days": args.days} if args.cmd == "update" else \
+            {"names": args.names, "start": args.start}
+        rid = updater.enqueue(con, args.cmd, "manual", a)
+        print(f"已排队 #{rid}")
+    elif args.cmd == "update-enable":
+        from . import updater
+        s = updater.settings(con)
+        s["enabled"] = args.state == "on"
+        updater.save_settings(con, s)
+        print("定时更新已" + ("启用" if s["enabled"] else "关闭"), s)
     elif args.cmd == "list-users":
         for r in con.execute("SELECT username, tier, is_admin, is_active FROM users ORDER BY username"):
             print(f"{r['username']:20} {r['tier']:10} {'admin' if r['is_admin'] else '':6} "

@@ -33,6 +33,15 @@ services:
     command: ["python", "-m", "dataserver.worker"]
     stop_grace_period: 30s
 
+  # 数据更新：定时/手动拉 Tushare 写入 warehouse（只有它以读写方式挂载数据目录）
+  updater:
+    <<: *app
+    command: ["python", "-m", "dataserver.updater"]
+    stop_grace_period: 120s
+    volumes:
+      - ${WAREHOUSE_DIR}:/warehouse
+      - ${DATA_DIR}:/data
+
   caddy:
     image: caddy:2
     restart: unless-stopped

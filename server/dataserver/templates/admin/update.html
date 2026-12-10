@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}数据更新{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+{% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="notice err">{{ err }}</div>{% endif %}
+{% if not keys %}<div class="notice info">还没有密钥。先在下方「Tushare 密钥」里添加，添加后会自动检验它能用哪些接口。</div>{% endif %}
+
+<h2>当前运行</h2>
+<article id="upd-status" hx-get="/admin/update/status" hx-trigger="load, every 5s" hx-swap="innerHTML">
+  <p class="muted small">加载中…</p>
+</article>
+
+<div class="row">
+  <article>
+    <h3 style="margin-top:0">立即更新</h3>
+    <p class="small muted">增量更新：所选数据组只拉最近 N 天（重叠部分合并时去重）。不选数据组 = 全部。</p>
+    <form method="post" action="/admin/update/run">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label>回看天数 <input type="number" name="days" value="{{ s.days }}" min="1" max="400" style="max-width:8rem"></label>
+      <details>
+        <summary class="small">选择数据组（{{ groups | length }} 个）</summary>
+        <div class="ds-grid">
+          {% for g, names in groups %}
+            <label title="{{ names | join(', ') }}"><input type="checkbox" name="group" value="{{ g }}"> {{ g }} <span class="muted">({{ names | length }})</span></label>
+          {% endfor %}
+        </div>
+      </details>
+      <button class="small" {% if busy %}title="已有任务在运行，会排在其后"{% endif %}>立即更新</button>
+    </form>
+  </article>
+  <article>
+    <h3 style="margin-top:0">补拉历史</h3>
+    <p class="small muted">按数据集补拉全部历史（已完成的部分自动跳过），用于新增数据集或补缺口。</p>
+    <form method="post" action="/admin/update/fetch">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <details>
+        <summary class="small">选择数据集（{{ datasets | length }} 个）</summary>
+        <div class="ds-grid">
+          {% for n in datasets %}<label><input type="checkbox" name="name" value="{{ n }}"> <code>{{ n }}</code></label>{% endfor %}
+        </div>
+      </details>
+      <label>起始日期（可选）<input type="date" name="start" style="max-width:12rem"></label>
+      <button class="small secondary">排队补拉</button>
+    </form>
+  </article>
+</div>
+
+<h2>计划</h2>
+<article>
+  <form method="post" action="/admin/update/settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="row">
+      <div>
+        <label><input type="checkbox" role="switch" name="enabled" {% if s.enabled %}checked{% endif %}> 启用定时更新</label>
+        <label><input type="checkbox" name="trading_days_only" {% if s.trading_days_only %}checked{% endif %}> 只在交易日运行
+          <span class="small muted">（下午的时间点看当天，上午的时间点看前一天）</span></label>
+        <p class="small muted">下一次：{{ next_slot or "—" }}</p>
+      </div>
+      <label>每天运行时间 <input name="times" value="{{ s.times | join(', ') }}" placeholder="18:30, 08:30">
+        <small>逗号分隔。建议收盘后 18:30 跑一次，次日早上再补一次晚发布的数据。</small></label>
+      <label>回看天数 <input type="number" name="days" value="{{ s.days }}" min="1" max="60"></label>
+      <label>并行数据集 <input type="number" name="parallel" value="{{ s.parallel }}" min="1" max="16">
+        <small>不同接口各自限速，可以并行</small></label>
+    </div>
+    <details>
+      <summary class="small">定时更新的数据组（{% if s.groups %}已选 {{ s.groups | length }} 个{% else %}全部{% endif %}）</summary>
+      <div class="ds-grid">
+        {% for g, names in groups %}
+          <label title="{{ names | join(', ') }}"><input type="checkbox" name="group" value="{{ g }}" {% if not s.groups or g in s.groups %}checked{% endif %}> {{ g }} <span class="muted">({{ names | length }})</span></label>
+        {% endfor %}
+      </div>
+    </details>
+    <button class="small">保存计划</button>
+  </form>
+</article>
+
+<h2>Tushare 密钥</h2>
+<p class="small muted">每次调用只派给对该接口有权限的密钥，在其中挑最早空闲的那个：低积分密钥自动只分担它能调的简单接口，
+  高频接口在多个有权限的密钥间均摊。遇到「频率超限」会按报错里的上限自动降速并改走其他密钥。
+  密钥只保存在服务器本地数据库，页面只显示末 4 位。</p>
+{% for k in keys %}
+<article>
+  <form method="post" action="/admin/update/keys/{{ k.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="row" style="align-items:center">
+      <div>
+        <strong>{{ k.name }}</strong> <code class="muted">{{ k.masked }}</code>
+        {% if not k.enabled %}<span class="badge cancelled">已停用</span>{% endif %}
+        <div class="small muted">{% if k.checked_at %}检验于 {{ k.checked_at | dt }}{% else %}尚未检验{% endif %}{% if k.note %} · {{ k.note }}{% endif %}</div>
+      </div>
+      {% if k.summary %}
+      <dl class="kv small">
+        <dt>接口</dt><dd>{{ k.summary.ok }}/{{ k.summary.total }} 可用{% if k.summary.slow %}，{{ k.summary.slow }} 个很慢{% endif %}{% if k.summary.ms %} · 平均 {{ k.summary.ms }} ms{% endif %}</dd>
+        <dt>分钟线</dt><dd>{{ k.summary.minute }}</dd>
+        <dt>因子</dt><dd>{{ k.summary.factor }}</dd>
+        <dt>A 股日线</dt><dd>{{ k.summary.daily }}</dd>
+        <dt>港美股日线</dt><dd>{{ k.summary.global }}</dd>
+      </dl>
+      {% else %}<div class="small muted">点「检验」查看这个密钥能用哪些接口</div>{% endif %}
+      <div>
+        <label class="small"><input type="checkbox" role="switch" name="enabled" {% if k.enabled %}checked{% endif %}> 启用</label>
+        <label class="small">每接口每分钟上限 <input type="number" name="rate" value="{{ k.rate }}" min="1" max="2000" style="max-width:7rem"></label>
+        <input type="hidden" name="note" value="{{ k.note }}">
+      </div>
+    </div>
+    {% if k.groups %}
+    <details class="small">
+      <summary>不能用 / 受限的接口</summary>
+      <table>
+        {% for c, items in k.groups.items() %}
+          {% for api, rate, detail in items %}
+          <tr><td><code>{{ api }}</code></td><td>{{ CAP_TITLE[c] }}{% if rate %}（每分钟 {{ rate }} 次）{% endif %}</td><td class="muted">{{ detail[:80] }}</td></tr>
+          {% endfor %}
+        {% endfor %}
+      </table>
+    </details>
+    {% endif %}
+    <div class="actions" style="display:flex; gap:.5rem; margin-top:.5rem">
+      <button class="small">保存</button>
+      <button class="small secondary" formaction="/admin/update/keys/{{ k.id }}/probe"
+              onclick="this.setAttribute('aria-busy','true'); this.textContent='检验中，约 20 秒…'">检验</button>
+      <button class="small outline secondary" name="action" value="delete" onclick="return confirm('删除密钥「{{ k.name }}」？')">删除</button>
+    </div>
+  </form>
+</article>
+{% endfor %}
+<article>
+  <h3 style="margin-top:0">添加密钥</h3>
+  <form method="post" action="/admin/update/keys" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="row">
+      <label>名称 <input name="name" placeholder="如：公司正式账号" required></label>
+      <label>密钥 <input name="token" type="password" placeholder="Tushare token" required autocomplete="new-password"></label>
+      <label>每接口每分钟上限 <input type="number" name="rate" value="480" min="1" max="2000"></label>
+      <label>备注 <input name="note" placeholder="如：2000 积分"></label>
+    </div>
+    <button class="small" onclick="this.setAttribute('aria-busy','true')">添加并检验</button>
+  </form>
+</article>
+
+<h2>运行记录</h2>
+<article class="scroll">
+  <table>
+    <thead><tr><th>#</th><th>类型</th><th>触发</th><th>开始</th><th class="num">用时</th><th>状态</th><th class="num">新增行</th><th class="num">调用</th><th>说明</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td><a href="/admin/update/runs/{{ r.id }}">{{ r.id }}</a></td>
+        <td>{% if r.kind == "update" %}增量（{{ r.args.days }} 天）{% else %}补拉{% endif %}</td>
+        <td class="small">{% if r.trigger == "schedule" %}定时 {{ r.slot[11:] }}{% else %}手动{% if r.username %} · {{ r.username }}{% endif %}{% endif %}</td>
+        <td class="small">{{ (r.started_at or r.created_at) | dt }}</td>
+        <td class="num">{% if r.minutes is not none %}{{ r.minutes }} 分{% endif %}</td>
+        <td><span class="badge {{ 'done' if r.status == 'partial' else r.status }}">{{ STATUS[r.status] }}</span></td>
+        <td class="num">{{ r.summary.rows | num if r.summary else "" }}</td>
+        <td class="num">{{ r.summary.calls | num if r.summary and r.summary.calls else "" }}</td>
+        <td class="small muted">{% if r.kind == "fetch" %}{{ r.args.names | join(", ") }}{% endif %} {{ r.error or "" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">还没有运行记录</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endblock %}

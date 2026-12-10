@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}更新 #{{ run.id }}{% endblock %}
+{% block content %}
+{% include "admin/_tabs.html" %}
+<p><a href="/admin/update">← 数据更新</a></p>
+<article>
+  <h3 style="margin-top:0">#{{ run.id }}
+    {% if run.kind == "update" %}增量更新（回看 {{ run.args.days }} 天）{% else %}补拉 {{ run.args.names | join(", ") }}{% endif %}
+    <span class="badge {{ 'done' if run.status == 'partial' else run.status }}">{{ STATUS[run.status] }}</span></h3>
+  <dl class="kv">
+    <dt>触发</dt><dd>{% if run.trigger == "schedule" %}定时 {{ run.slot }}{% else %}手动{% if run.username %}（{{ run.username }}）{% endif %}{% endif %}</dd>
+    <dt>数据组</dt><dd>{{ run.args.groups | join(", ") if run.args.groups else ("全部" if run.kind == "update" else "—") }}</dd>
+    <dt>开始 / 结束</dt><dd>{{ run.started_at | dt }} ~ {{ run.finished_at | dt }}{% if run.minutes is not none %}（{{ run.minutes }} 分钟）{% endif %}</dd>
+    {% if run.summary %}
+    <dt>新增 / 更新行</dt><dd>{{ run.summary.rows | num }}</dd>
+    <dt>调用次数</dt><dd>{{ (run.summary.calls or 0) | num }}{% if run.summary.by_key %}（{% for k, v in run.summary.by_key.items() %}{{ k }} {{ v }}{% if not loop.last %}，{% endif %}{% endfor %}）{% endif %}</dd>
+    <dt>警告 / 错误</dt><dd>{{ run.summary.warnings }} / {{ run.summary.errors }}</dd>
+    {% if run.summary.slowdowns %}<dt>自动降速</dt><dd class="small">{% for k, v in run.summary.slowdowns.items() %}{{ k }} → {{ v }}/分{% if not loop.last %}；{% endif %}{% endfor %}</dd>{% endif %}
+    {% endif %}
+    {% if run.error %}<dt>说明</dt><dd style="color: var(--bad)">{{ run.error }}</dd>{% endif %}
+  </dl>
+</article>
+{% if run.summary and run.summary.datasets %}
+<article class="scroll">
+  <table>
+    <thead><tr><th>数据集</th><th>状态</th><th class="num">任务</th><th class="num">行数</th><th>说明</th></tr></thead>
+    <tbody>
+    {% for name, d in run.summary.datasets.items() %}
+      <tr><td><code>{{ name }}</code></td>
+        <td>{% if d.status == "done" %}<span class="badge done">完成</span>{% elif d.status == "running" %}<span class="badge running">{{ "运行中" if run.status == "running" else "未完成" }}</span>{% elif d.status == "quota" %}<span class="badge failed">额度用完</span>{% else %}<span class="badge failed">失败</span>{% endif %}</td>
+        <td class="num">{% if d.todo is defined and d.todo is not none %}{{ d.done or 0 }}/{{ d.todo }}{% endif %}</td>
+        <td class="num">{{ (d.rows or 0) | num }}</td>
+        <td class="small muted">{{ d.error or "" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endif %}
+<h3>日志（最后 300 行）</h3>
+<pre class="small" style="max-height: 32rem; overflow:auto; white-space: pre-wrap">{{ tail or "（无）" }}</pre>
+{% endblock %}

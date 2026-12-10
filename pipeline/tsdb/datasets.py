@@ -7,6 +7,7 @@ kind:
   by_code_hist —— 按代码拉全历史（国际指数等代码少的数据）
 """
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 TRIAL_FLOOR = "20201101"  # 试用账号：分钟线/港美股日线只能取到此日之后
@@ -34,6 +35,8 @@ class Spec:
     bars: int = 241                # 每个交易日大约多少根 K 线（用于估算窗口）
     cap: int = 8000                # 单次返回行数上限
     codes: str | None = None       # 代码来源，见 runner.CODE_SOURCES
+    # by_date：每个交易日按 param_sets 逐组请求后合并；pivot=(行键…, 列名字段, 值字段) 时把长表转成宽表
+    pivot: tuple | None = None
     note: str = ""
 
 
@@ -79,7 +82,13 @@ add("cn_stock/moneyflow", "moneyflow", "by_date", "cn_factor", start="20100101")
 add("cn_stock/cyq_perf", "cyq_perf", "by_date", "cn_factor", start="20180101")
 add("cn_stock/stk_nineturn", "stk_nineturn", "by_date", "cn_factor", start="20200101")
 add("cn_stock/stk_factor_pro", "stk_factor_pro", "by_date", "cn_factor_big", start="20050101",
-    note="261 列，约 9.7MB/日，全量约 40GB，暂缓")
+    note="261 列，约 9.7MB/日")
+# factor_value 是长表（股票×日期×因子），每次请求最多 6000 行；按“交易日×因子”逐个请求，再转成宽表存储
+FACTOR_NAMES = [x for x in (Path(__file__).parent / "lists" / "factor_value_names.txt").read_text().split() if x]
+add("cn_stock/factor_value", "factor_value", "by_date", "cn_factor_big", start=TRIAL_FLOOR,
+    param_sets=[{"factor_name": f} for f in FACTOR_NAMES],
+    pivot=(("ts_code", "trade_date"), "factor_name", "factor_value"),
+    note="301 个因子（宽表，每个因子一列）；每个交易日 301 次请求")
 
 # ------------------------------------------------------------------ 指数
 add("cn_index/index_basic", "index_basic", "snapshot", "index_meta", partition="none",

@@ -15,6 +15,19 @@ dependencies = [
     "tzdata",
 ]
 
+[project.optional-dependencies]
+# 数据更新（updater 服务、网页里检验密钥）：直接运行 ../pipeline 的拉取代码
+updater = [
+    "tushare>=1.4.29",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "requests>=2.32",
+    "simplejson>=3.19",
+    "lxml>=5",
+    "bs4>=0.0.2",
+    "six>=1.16",
+]
+
 [project.scripts]
 dataserver = "dataserver.cli:main"
 

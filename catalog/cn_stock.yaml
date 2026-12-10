@@ -92,6 +92,12 @@ cn_stock/stk_nineturn:
   title: 神奇九转指标
 cn_stock/stk_factor_pro:
   title: 股票技术因子（专业版）
+  level: premium
+  notes: 261 列技术指标（含前/后复权价格与各类均线、MACD、KDJ、RSI、BOLL 等）
+cn_stock/factor_value:
+  title: 股票因子库（301 个因子）
+  level: premium
+  notes: Tushare 因子库，原接口为长表（股票×日期×因子），这里存成宽表，每个因子一列；试用账号只能取 2020-11 之后
 
 cn_stock/min1: &stock_min
   title: A股1分钟线

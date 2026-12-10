@@ -8,7 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .. import __version__, config, db
 from ..catalog import CATALOG
-from . import admin, api, pages
+from . import admin, api, pages, updates
 from .deps import PKG, Forbidden, LoginRequired, render
 
 
@@ -27,6 +27,7 @@ app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), session_co
 app.mount("/static", StaticFiles(directory=str(PKG / "static")), name="static")
 app.include_router(pages.router)
 app.include_router(admin.router)
+app.include_router(updates.router)
 app.include_router(api.router)
 
 

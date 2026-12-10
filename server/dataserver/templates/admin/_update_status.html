@@ -1,0 +1,44 @@
+{% if cur %}
+  {% set sm = cur.summary %}
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem">
+    <div>
+      <span class="badge running">运行中</span>
+      <a href="/admin/update/runs/{{ cur.id }}">#{{ cur.id }}</a>
+      {% if cur.kind == "update" %}增量更新（{{ cur.args.days }} 天）{% else %}补拉 {{ cur.args.names | join(", ") }}{% endif %}
+      <span class="small muted">· 开始于 {{ cur.started_at | dt }}，已运行 {{ cur.minutes }} 分钟
+        {% if sm.rows %}· 已拉 {{ sm.rows | num }} 行{% endif %}
+        {% if sm.warnings %}· 警告 {{ sm.warnings }}{% endif %}</span>
+    </div>
+    {% if not cur.cancel %}
+    <button class="small outline secondary" hx-post="/admin/update/runs/{{ cur.id }}/cancel" hx-target="#upd-status"
+            hx-confirm="停止这次更新？已拉到的数据会保留，下次运行接着拉。">停止</button>
+    {% else %}<span class="small muted">正在停止…</span>{% endif %}
+  </div>
+  {% set active = sm.datasets.items() | selectattr("1.status", "equalto", "running") | list %}
+  {% if active %}
+  <table class="small" style="margin-top:.6rem">
+    <thead><tr><th>数据集</th><th class="num">进度</th><th class="num">行数</th><th class="num">速度</th><th class="num">预计剩余</th></tr></thead>
+    <tbody>
+    {% for name, d in active %}
+      <tr><td><code>{{ name }}</code></td>
+        <td class="num">{{ d.done or 0 }}/{{ d.todo or "?" }}</td>
+        <td class="num">{{ (d.rows or 0) | num }}</td>
+        <td class="num">{% if d.speed %}{{ d.speed }} 任务/分{% endif %}</td>
+        <td class="num">{% if d.eta is not none %}{{ d.eta }} 分钟{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% set finished = sm.datasets.values() | rejectattr("status", "equalto", "running") | list %}
+  <p class="small muted" style="margin:.4rem 0 0">已完成 {{ finished | length }} / {{ sm.datasets | length }} 个数据集
+    {% if sm.slowdowns %}· 自动降速：{% for k, v in sm.slowdowns.items() %}{{ k }} → {{ v }}/分{% if not loop.last %}，{% endif %}{% endfor %}{% endif %}</p>
+{% else %}
+  <p style="margin:0">空闲。{% if s.enabled %}下一次定时更新：<strong>{{ next_slot or "—" }}</strong>{% else %}<span class="muted">定时更新未启用。</span>{% endif %}</p>
+{% endif %}
+{% if queued %}
+  <p class="small" style="margin:.5rem 0 0">排队：
+  {% for q in queued %}<a href="/admin/update/runs/{{ q.id }}">#{{ q.id }}</a>
+    {% if q.kind == "update" %}增量{% else %}补拉 {{ q.args.names | join(", ") }}{% endif %}
+    <button class="link small" hx-post="/admin/update/runs/{{ q.id }}/cancel" hx-target="#upd-status">取消</button>{% if not loop.last %}；{% endif %}
+  {% endfor %}</p>
+{% endif %}

@@ -174,7 +174,17 @@ def run_spec(spec: Spec, client: Client, state: store.State, start: str | None =
         tasks = []
         for d in store.dates_between(spec.cal, start_d, end_d):
             def fn(d=d):
-                return client.call_paged(spec.api, **{spec.date_param: d8(d)}, **spec.params, **kw)
+                if not spec.param_sets:
+                    return client.call_paged(spec.api, **{spec.date_param: d8(d)}, **spec.params, **kw)
+                parts = [client.call_paged(spec.api, **{spec.date_param: d8(d)}, **ps, **spec.params, **kw)
+                         for ps in spec.param_sets]
+                df = pd.concat([x for x in parts if len(x)], ignore_index=True) if any(len(x) for x in parts) \
+                    else pd.DataFrame()
+                if spec.pivot and len(df):
+                    idx, col, val = spec.pivot
+                    df = (df.pivot_table(index=list(idx), columns=col, values=val, aggfunc="last")
+                          .reset_index().rename_axis(None, axis=1))
+                return df
             tasks.append((d8(d), d >= recent_cut, fn))
         n = execute(spec, state, tasks)
 

@@ -26,6 +26,9 @@ log = logging.getLogger("tsdb")
 
 
 # ---------------------------------------------------------------- 规范化
+INT_COLS = {"is_open"}
+
+
 def to_table(df: pd.DataFrame) -> pa.Table:
     df = df.copy()
     date_cols = []
@@ -56,6 +59,15 @@ def to_table(df: pd.DataFrame) -> pa.Table:
     for c in date_cols:
         i = t.schema.get_field_index(c)
         t = t.set_column(i, c, pc.cast(t[c], pa.date32()))
+    # pandas 对无缺失的数值列推断为 int64、有缺失时为 float64，跨批次类型会漂移；
+    # 除日历标志外，整数列一律存 float64（与 Tushare 文档的 float 类型一致）
+    for i, f in enumerate(t.schema):
+        if pa.types.is_integer(f.type) and f.name not in INT_COLS:
+            t = t.set_column(i, f.name, pc.cast(t[f.name], pa.float64()))
+    # 整列为空时 pandas 推断成 null 类型，跨文件合并会冲突；统一按字符串存
+    for i, f in enumerate(t.schema):
+        if pa.types.is_null(f.type):
+            t = t.set_column(i, f.name, pc.cast(t[f.name], pa.string()))
     if "trade_time" in t.column_names:
         i = t.schema.get_field_index("trade_time")
         t = t.set_column(i, "trade_time", pc.cast(t["trade_time"], pa.timestamp("ms")))
@@ -132,8 +144,8 @@ def staged_parts(name: str) -> list[str]:
 def _duck():
     con = duckdb.connect()
     con.execute(f"SET temp_directory='{config.TMP}'")
-    con.execute("SET memory_limit='8GB'")
-    con.execute("SET threads=4")
+    con.execute(f"SET memory_limit='{config.DUCKDB_MEMORY}'")
+    con.execute(f"SET threads={config.DUCKDB_THREADS}")
     con.execute("SET preserve_insertion_order=true")
     return con
 
@@ -142,6 +154,7 @@ def compact(name: str, unit: list[str], sort: list[str], mode: str = "replace_un
     """把暂存批次合并进目标分区文件。
     mode='replace_unit': 同一 unit（如 trade_date）以最新一批为准，整组替换；
     mode='key'        : 以 unit 为主键去重，后来的覆盖先前的。
+    两种模式都会去掉完全相同的行（上游偶有整行重复，如 us_daily）。
     """
     parts = parts or staged_parts(name)
     for part in parts:
@@ -164,7 +177,7 @@ def compact(name: str, unit: list[str], sort: list[str], mode: str = "replace_un
         flist = "[" + ", ".join("'" + f.replace("'", "''") + "'" for f in files) + "]"
         sql = f"""
         COPY (
-          SELECT * EXCLUDE (filename, __p) FROM (
+          SELECT DISTINCT * EXCLUDE (filename, __p) FROM (
             SELECT s.*, prio.__p FROM read_parquet({flist}, union_by_name=true, filename=true) s
             JOIN prio USING (filename)
           ) {qualify}

@@ -3,6 +3,7 @@
 <nav class="tabs">
   <a href="/admin/users" {% if path.startswith('/admin/users') %}aria-current="page"{% endif %}>用户与权限</a>
   <a href="/admin/tiers" {% if path.startswith('/admin/tiers') %}aria-current="page"{% endif %}>等级与额度</a>
+  <a href="/admin/update" {% if path.startswith('/admin/update') %}aria-current="page"{% endif %}>数据更新</a>
   <a href="/admin/catalog" {% if path.startswith('/admin/catalog') %}aria-current="page"{% endif %}>数据目录</a>
   <a href="/jobs?all=1">全部任务</a>
   <a href="/admin/audit" {% if path.startswith('/admin/audit') %}aria-current="page"{% endif %}>审计日志</a>
