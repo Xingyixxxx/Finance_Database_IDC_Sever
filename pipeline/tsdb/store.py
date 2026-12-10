@@ -146,8 +146,12 @@ def _duck():
     con.execute(f"SET temp_directory='{config.TMP}'")
     con.execute(f"SET memory_limit='{config.DUCKDB_MEMORY}'")
     con.execute(f"SET threads={config.DUCKDB_THREADS}")
-    con.execute("SET preserve_insertion_order=true")
+    con.execute("SET preserve_insertion_order=false")
     return con
+
+
+def _q(s: str) -> str:
+    return "'" + s.replace("'", "''") + "'"
 
 
 def compact(name: str, unit: list[str], sort: list[str], mode: str = "replace_unit", parts=None):
@@ -164,25 +168,36 @@ def compact(name: str, unit: list[str], sort: list[str], mode: str = "replace_un
             continue
         target = target_path(name, part)
         target.parent.mkdir(parents=True, exist_ok=True)
-        files = ([str(target)] if target.exists() else []) + staged
         tmp = target.with_name(target.name + ".tmp")
         con = _duck()
         con.execute("CREATE TEMP TABLE prio(filename VARCHAR, __p INTEGER)")
-        con.executemany("INSERT INTO prio VALUES (?, ?)", [(f, i) for i, f in enumerate(files)])
+        con.executemany("INSERT INTO prio VALUES (?, ?)", [(f, i) for i, f in enumerate(staged)])
         u = ", ".join(unit)
         if mode == "replace_unit":
             qualify = f"QUALIFY __p = max(__p) OVER (PARTITION BY {u})"
         else:
             qualify = f"QUALIFY row_number() OVER (PARTITION BY {u} ORDER BY __p DESC) = 1"
-        flist = "[" + ", ".join("'" + f.replace("'", "''") + "'" for f in files) + "]"
+        slist = "[" + ", ".join(_q(f) for f in staged) + "]"
+        # 新数据：只在暂存批次内部去重（量小）
+        fresh = f"""
+          SELECT DISTINCT * EXCLUDE (filename, __p) FROM (
+            SELECT s.*, prio.__p FROM read_parquet({slist}, union_by_name=true, filename=true) s
+            JOIN prio USING (filename)
+          ) {qualify}"""
+        if target.exists():
+            # 已有文件本身已去重：用反连接去掉被新数据覆盖的 unit，流式处理，不对整月数据开窗
+            on = " AND ".join(f"t.{c} IS NOT DISTINCT FROM k.{c}" for c in unit)
+            body = f"""
+          SELECT t.* FROM read_parquet({_q(str(target))}) t
+          ANTI JOIN (SELECT DISTINCT {u} FROM read_parquet({slist}, union_by_name=true)) k ON {on}
+          UNION ALL BY NAME
+          {fresh}"""
+        else:
+            body = fresh
         sql = f"""
         COPY (
-          SELECT DISTINCT * EXCLUDE (filename, __p) FROM (
-            SELECT s.*, prio.__p FROM read_parquet({flist}, union_by_name=true, filename=true) s
-            JOIN prio USING (filename)
-          ) {qualify}
-          ORDER BY {", ".join(sort)}
-        ) TO '{tmp}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 500000)
+          SELECT * FROM ({body}) ORDER BY {", ".join(sort)}
+        ) TO {_q(str(tmp))} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 500000)
         """
         con.execute(sql)
         con.close()

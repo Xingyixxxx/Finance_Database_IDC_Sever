@@ -182,6 +182,8 @@ def run_spec(spec: Spec, client: Client, state: store.State, start: str | None =
                     else pd.DataFrame()
                 if spec.pivot and len(df):
                     idx, col, val = spec.pivot
+                    # 个别因子值超出 int64（上游返回大整数），统一转 float64
+                    df[val] = pd.to_numeric(df[val], errors="coerce").astype("float64")
                     df = (df.pivot_table(index=list(idx), columns=col, values=val, aggfunc="last")
                           .reset_index().rename_axis(None, axis=1))
                 return df
